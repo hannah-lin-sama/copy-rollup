@@ -428,9 +428,9 @@ export class PluginDriver {
 }
 
 export function getSortedValidatedPlugins(
-	hookName: keyof FunctionPluginHooks | AddonHooks,
-	plugins: readonly Plugin[],
-	validateHandler = validateFunctionPluginHandler
+	hookName: keyof FunctionPluginHooks | AddonHooks, // 插件钩子名称（如 'transform'、'resolveId'）
+	plugins: readonly Plugin[], // 插件列表
+	validateHandler = validateFunctionPluginHandler // 校验插件钩子函数的方法（默认校验函数插件钩子）
 ): Plugin[] {
 	const pre: Plugin[] = [];
 	const normal: Plugin[] = [];

@@ -110,9 +110,13 @@ export interface SourceMap {
 export type SourceMapInput = ExistingRawSourceMap | string | null | { mappings: '' };
 
 interface ModuleOptions {
+	// 模块属性
 	attributes: Record<string, string>;
+	// 插件自定义元数据（插件间共享数据）
 	meta: CustomPluginOptions;
+	// 模块级副作用控制（Tree Shaking 核心）
 	moduleSideEffects: boolean | 'no-treeshake';
+	// 合成命名导出（兼容 CommonJS/默认导出）
 	syntheticNamedExports: boolean | string;
 }
 
@@ -193,24 +197,24 @@ export type EmittedFile = EmittedAsset | EmittedChunk | EmittedPrebuiltChunk;
 export type EmitFile = (emittedFile: EmittedFile) => string;
 
 export interface ModuleInfo extends ModuleOptions {
-	ast: ProgramNode | null;
-	code: string | null;
-	dynamicImporters: readonly string[];
-	dynamicallyImportedIdResolutions: readonly ResolvedId[];
-	dynamicallyImportedIds: readonly string[];
-	exportedBindings: Record<string, string[]> | null;
-	exports: string[] | null;
-	safeVariableNames: Record<string, string> | null;
-	hasDefaultExport: boolean | null;
-	id: string;
-	implicitlyLoadedAfterOneOf: readonly string[];
-	implicitlyLoadedBefore: readonly string[];
-	importedIdResolutions: readonly ResolvedId[];
-	importedIds: readonly string[];
-	importers: readonly string[];
-	isEntry: boolean;
-	isExternal: boolean;
-	isIncluded: boolean | null;
+	ast: ProgramNode | null; // 模块的抽象语法树（AST）
+	code: string | null; // 模块处理后的代码（插件转换后）
+	dynamicImporters: readonly string[]; // 动态导入当前模块的模块ID（import()）
+	dynamicallyImportedIdResolutions: readonly ResolvedId[]; // 动态导入模块的解析详情
+	dynamicallyImportedIds: readonly string[]; // 当前模块动态导入的模块ID
+	exportedBindings: Record<string, string[]> | null; // 导出名对应的变量名（解决重命名）
+	exports: string[] | null; // 当前模块的所有导出名称
+	safeVariableNames: Record<string, string> | null; // 安全变量名（避免冲突）
+	hasDefaultExport: boolean | null; // 是否有默认导出
+	id: string; // 模块唯一ID（绝对路径/裸模块名）
+	implicitlyLoadedAfterOneOf: readonly string[]; // 隐式加载依赖（高级）
+	implicitlyLoadedBefore: readonly string[]; // 隐式被依赖（高级）
+	importedIdResolutions: readonly ResolvedId[]; // 导入模块的解析详情（路径/是否外部）
+	importedIds: readonly string[]; // 当前模块导入的所有模块ID
+	importers: readonly string[]; // 引用当前模块的所有模块ID（反向依赖）
+	isEntry: boolean;  // 是否是入口模块
+	isExternal: boolean;  // 是否是外部依赖（如external配置的模块）
+	isIncluded: boolean | null; // 是否被包含在最终产物中
 }
 
 export type GetModuleInfo = (moduleId: string) => ModuleInfo | null;
@@ -469,24 +473,38 @@ export interface ImportedExternalChunk {
 
 export type DynamicImportTargetChunk = ImportedInternalChunk | ImportedExternalChunk;
 
+// 函数插件钩子名称枚举
 export interface FunctionPluginHooks {
+	// 自定义 chunk 哈希值
 	augmentChunkHash: (this: PluginContext, chunk: RenderedChunk) => string | void;
+	// 构建结束时清理资源（无论成功 / 失败
 	buildEnd: (this: PluginContext, error?: Error) => void;
+	// 构建启动时初始化（读取配置、创建缓存、打印日志）
 	buildStart: (this: PluginContext, options: NormalizedInputOptions) => void;
+	// 所有输出产物处理完成后（多输出时触发）
 	closeBundle: (this: PluginContext, error?: Error) => void;
+	// Watch 模式停止时触发
 	closeWatcher: (this: PluginContext) => void;
+	// 所有产物生成后（内存中）处理
 	generateBundle: (
 		this: PluginContext,
 		options: NormalizedOutputOptions,
 		bundle: OutputBundle,
 		isWrite: boolean
 	) => void;
+	// 自定义模块内容加载
 	load: LoadHook;
+	// 模块解析为 AST 后触发
 	moduleParsed: ModuleParsedHook;
+	// 拦截 Rollup 日志输出
 	onLog: (this: MinimalPluginContext, level: LogLevel, log: RollupLog) => boolean | NullValue;
+	// 修改 / 校验输入配置
 	options: (this: MinimalPluginContext, options: InputOptions) => InputOptions | NullValue;
+	// 修改 / 校验输出配置
 	outputOptions: (this: PluginContext, options: OutputOptions) => OutputOptions | NullValue;
+	// 修改单个 chunk 的代码
 	renderChunk: RenderChunkHook;
+	// 自定义动态导入（import()）行为
 	renderDynamicImport: (
 		this: PluginContext,
 		options: {
@@ -500,19 +518,29 @@ export interface FunctionPluginHooks {
 			targetModuleAttributes: Record<string, string>;
 		}
 	) => { left: string; right: string } | NullValue;
+	// 输出阶段出错时处理
 	renderError: (this: PluginContext, error?: Error) => void;
+	// 产物生成前初始化
 	renderStart: (
 		this: PluginContext,
 		outputOptions: NormalizedOutputOptions,
 		inputOptions: NormalizedInputOptions
 	) => void;
+	// 自定义动态导入的模块解析
 	resolveDynamicImport: ResolveDynamicImportHook;
+	// 自定义 import.meta.url 解析
 	resolveFileUrl: ResolveFileUrlHook;
+	// 自定义模块路径解析规则
 	resolveId: ResolveIdHook;
+	// 自定义 import.meta 相关语法
 	resolveImportMeta: ResolveImportMetaHook;
+	// 控制缓存模块是否需要重新转换
 	shouldTransformCachedModule: ShouldTransformCachedModuleHook;
+	// 修改加载后的模块代码（AST / 文本替换）
 	transform: TransformHook;
+	// Watch 模式下文件变更时触发
 	watchChange: WatchChangeHook;
+	// 所有产物写入磁盘后处理
 	writeBundle: (
 		this: PluginContext,
 		options: NormalizedOutputOptions,
@@ -520,16 +548,24 @@ export interface FunctionPluginHooks {
 	) => void;
 }
 
+// 输出阶段插件钩子名称枚举
 export type OutputPluginHooks =
-	| 'augmentChunkHash'
-	| 'generateBundle'
-	| 'outputOptions'
-	| 'renderChunk'
+	| 'augmentChunkHash' // 自定义哈希值。触发时机（Rollup 计算模块哈希值后、缓存前）
+	// 生成 bundle。触发时机（Rollup 渲染所有模块代码后、写入产物前）
+	| 'generateBundle' 
+	| 'outputOptions' // 修改 / 校验输出配置。触发时机（Rollup 解析输出配置后、产物生成前）
+	| 'renderChunk' // 渲染模块代码。触发时机（Rollup 渲染模块代码后、写入产物前）
+	// 渲染动态导入语句。触发时机（Rollup 渲染动态导入语句后、写入产物前）
 	| 'renderDynamicImport'
+	// 捕获并处理错误 （触发时机：输出阶段发生错误时（如生成产物失败、写入磁盘失败））
 	| 'renderError'
-	| 'renderStart'
+	// 初始化插件状态、打印构建开始日志（触发时机：正式开始生成产物前（outputOptions 处理完成后））
+	| 'renderStart' 
+	// 自定义文件 URL 的解析规则（触发时机：处理 import.meta.url 或文件 URL 解析时）
 	| 'resolveFileUrl'
+	// 自定义 import.meta 的行为（触发时机：处理 import.meta 相关语法时）
 	| 'resolveImportMeta'
+	// 后续处理（如打印日志、拷贝文件、生成 HTML）。触发时机（Rollup 写入所有产物后）
 	| 'writeBundle';
 
 export type InputPluginHooks = Exclude<keyof FunctionPluginHooks, OutputPluginHooks>;
@@ -598,11 +634,13 @@ export type PluginHooks = {
 
 export interface OutputPlugin
 	extends
+	 // 第一层：继承「输出阶段钩子」的部分实现（Partial 表示所有钩子可选）
 		Partial<{ [K in OutputPluginHooks]: PluginHooks[K] }>,
+		// 第二层：继承「扩展钩子」的部分实现（AddonHooks 是 Rollup 扩展钩子集合）
 		Partial<Record<AddonHooks, ObjectHook<AddonHook>>> {
-	cacheKey?: string | undefined;
-	name: string;
-	version?: string | undefined;
+	cacheKey?: string | undefined; // 插件缓存键（用于缓存插件结果）
+	name: string; // 插件名称（用于调试）
+	version?: string | undefined; // 插件版本（用于缓存）
 }
 
 export interface Plugin<A = any> extends OutputPlugin, Partial<PluginHooks> {
@@ -642,21 +680,31 @@ export type JsxOptions = Partial<NormalizedJsxOptions> & {
 	preset?: JsxPreset | undefined;
 };
 
+// 预设字符串（'smallest'/'safest'/'recommended'）
 export type TreeshakingPreset = 'smallest' | 'safest' | 'recommended';
 
 export interface NormalizedTreeshakingOptions {
+	// 尊重代码中的 /*#__PURE__*/ 注释（标记无副作用的函数）
 	annotations: boolean;
+	// 是否修正「变量声明前使用」的逻辑
 	correctVarValueBeforeDeclaration: boolean;
+	// 手动标记的纯函数列表
 	manualPureFunctions: readonly string[];
+	// 控制模块级别的副作用判断
 	moduleSideEffects: HasModuleSideEffects;
+	// 属性读取是否有副作用
 	propertyReadSideEffects: boolean | 'always';
+	// try/catch 块是否禁用摇树（关闭可优化死代码剔除）
 	tryCatchDeoptimization: boolean;
+	// 全局变量操作是否有副作用
 	unknownGlobalSideEffects: boolean;
 }
 
+// 自定义配置对象（精细化控制）
 export interface TreeshakingOptions extends Partial<
 	Omit<NormalizedTreeshakingOptions, 'moduleSideEffects'>
 > {
+	// 控制模块级别的副作用判断
 	moduleSideEffects?: ModuleSideEffectsOption | undefined;
 	preset?: TreeshakingPreset | undefined;
 }
@@ -704,7 +752,13 @@ export type SourcemapIgnoreListOption = (
 	sourcemapPath: string
 ) => boolean;
 
-export type InputPluginOption = MaybePromise<Plugin | NullValue | false | InputPluginOption[]>;
+export type InputPluginOption = 
+	MaybePromise< // 支持同步/异步插件（Promise 包裹）
+	Plugin | // 单个合法插件实例（核心）
+	NullValue | // null/undefined（无插件）
+	false | // false（禁用该插件）
+	InputPluginOption[] // 嵌套数组（支持多层插件列表）
+	>;
 
 export interface InputOptions {
 	cache?: boolean | RollupCache | undefined;
@@ -758,19 +812,24 @@ export interface NormalizedInputOptions {
 	treeshake: false | NormalizedTreeshakingOptions;
 }
 
+// 内部模块格式（Rollup 核心支持）
 export type InternalModuleFormat = 'amd' | 'cjs' | 'es' | 'iife' | 'system' | 'umd';
+
+// 导入属性键（with/assert）
 export type ImportAttributesKey = 'with' | 'assert';
 
+// 模块格式（目标输出格式）
 export type ModuleFormat = InternalModuleFormat | 'commonjs' | 'esm' | 'module' | 'systemjs';
 
+// 语法级别代码生成预设（ES5/ES2015）
 type GeneratedCodePreset = 'es5' | 'es2015';
 
 interface NormalizedGeneratedCodeOptions {
-	arrowFunctions: boolean;
-	constBindings: boolean;
-	objectShorthand: boolean;
-	reservedNamesAsProps: boolean;
-	symbols: boolean;
+	arrowFunctions: boolean; // 是否生成箭头函数
+	constBindings: boolean; // 是否用 const/let 声明变量（替代 var）
+	objectShorthand: boolean;  // 是否使用对象属性简写
+	reservedNamesAsProps: boolean; // 是否允许保留字作为对象属性名
+	symbols: boolean;  // 是否支持 Symbol 语法
 }
 
 interface GeneratedCodeOptions extends Partial<NormalizedGeneratedCodeOptions> {
@@ -779,26 +838,34 @@ interface GeneratedCodeOptions extends Partial<NormalizedGeneratedCodeOptions> {
 
 export type OptionsPaths = Record<string, string> | ((id: string) => string);
 
+// 模块互操作
 export type InteropType = 'compat' | 'auto' | 'esModule' | 'default' | 'defaultOnly';
 
+// 函数形式
 export type GetInterop = (id: string | null) => InteropType;
 
+//  AMD 模块输出格式
 export type AmdOptions = (
 	| {
-			autoId?: false | undefined;
-			id: string;
+			// 手动指定 ID（autoId 禁用/省略）
+			autoId?: false | undefined; // 控制 AMD 模块 ID 的生成方式
+			id: string; // AMD 模块的唯一标识（
 	  }
 	| {
+			// 自动生成 ID（autoId 强制为 true）
 			autoId: true;
-			basePath?: string | undefined;
+			basePath?: string | undefined; // 自动生成 ID 的基础路径
 			id?: undefined | undefined;
 	  }
 	| {
+			// 无 ID（autoId 禁用/省略，且不指定 id）
 			autoId?: false | undefined;
 			id?: undefined | undefined;
 	  }
 ) & {
-	define?: string | undefined;
+	// 公共属性（所有子类型都能继承）
+	define?: string | undefined; // 自定义 AMD 模块的 define 函数名（默认 define）
+	// 强制给 AMD 导入路径添加 .js 后缀
 	forceJsExtensionForImports?: boolean | undefined;
 };
 
@@ -818,7 +885,12 @@ export type NormalizedAmdOptions = (
 
 type AddonFunction = (chunk: RenderedChunk) => string | Promise<string>;
 
-type OutputPluginOption = MaybePromise<OutputPlugin | NullValue | false | OutputPluginOption[]>;
+type OutputPluginOption = 
+	MaybePromise<OutputPlugin | // 支持同步 / 异步返回插件
+	NullValue | 
+	false | 
+	OutputPluginOption[] 
+	>;
 
 type HashCharacters = 'base64' | 'base36' | 'hex';
 
@@ -969,23 +1041,36 @@ export interface RenderedModule {
 }
 
 export interface PreRenderedChunk {
+	// Chunk 最终导出的变量名列表
 	exports: string[];
+	// 门面模块 ID（入口 Chunk 对应的源文件路径）
 	facadeModuleId: string | null;
+	 // 是否为动态入口（异步导入触发的 Chunk）
 	isDynamicEntry: boolean;
+	// 是否为显式入口（配置的 input 对应的 Chunk）
 	isEntry: boolean;
+	// 是否为隐式入口（自动生成的公共 Chunk）
 	isImplicitEntry: boolean;
+	// Chunk 包含的所有源模块 ID（文件路径）
 	moduleIds: string[];
-	name: string;
-	type: 'chunk';
+	name: string; // Chunk 的逻辑名称（非输出文件名）
+	type: 'chunk'; // 固定值，标识这是代码块（区别于 asset 资源）
 }
 
 export interface RenderedChunk extends PreRenderedChunk {
+	// 当前 Chunk 中动态导入的其他 Chunk 文件名（异步导入）
 	dynamicImports: string[];
+	// 当前 Chunk 的输出文件名（含后缀）
 	fileName: string;
+	// 当前 Chunk 执行前隐式加载的 Chunk 列表（如公共依赖、预加载 Chunk）
 	implicitlyLoadedBefore: string[];
+	// 当前 Chunk 从其他 Chunk 导入的具体绑定（变量 / 函数名） 映射
 	importedBindings: Record<string, string[]>;
+	// 当前 Chunk 中静态导入的其他 Chunk 文件名（同步导入）
 	imports: string[];
+	// 当前 Chunk 包含的所有源模块映射（键 = 源文件路径，值 = 模块详情）
 	modules: Record<string, RenderedModule>;
+	// 当前 Chunk 引用的非 JS 文件路径（如 CSS、JSON、WASM）
 	referencedFiles: string[];
 }
 
@@ -1007,14 +1092,23 @@ export interface RollupOutput {
 	output: [OutputChunk, ...(OutputChunk | OutputAsset)[]];
 }
 
+// 一次 Rollup 构建的实例对象
 export interface RollupBuild {
+	// 构建缓存（用于 watch 模式增量构建，避免重复解析模块）
 	cache: RollupCache | undefined;
+  // 关闭构建实例，释放内存 / 文件句柄（必须调用，避免内存泄漏）
 	close: () => Promise<void>;
+	// 构建实例是否已关闭（布尔值，防止重复关闭）
 	closed: boolean;
+	// ES2022 异步销毁符号，等价于 close()，支持 using 语法自动销毁
 	[Symbol.asyncDispose](): Promise<void>;
+	// 生成打包产物（仅在内存中，不写入磁盘）
 	generate: (outputOptions: OutputOptions) => Promise<RollupOutput>;
+	// 获取构建耗时统计（用于性能分析，可选实现）
 	getTimings?: (() => SerializedTimings) | undefined;
+	// 本次构建涉及的所有文件路径（用于 watch 模式监听文件变更）
 	watchFiles: string[];
+	// 生成产物并写入磁盘（等同于 CLI 打包的最终效果）
 	write: (options: OutputOptions) => Promise<RollupOutput>;
 }
 
@@ -1030,39 +1124,62 @@ export interface MergedRollupOptions extends InputOptionsWithPlugins {
 export function rollup(options: RollupOptions): Promise<RollupBuild>;
 
 export interface ChokidarOptions {
+	// 是否每次触发事件时都调用 fs.stat() 获取文件信息
 	alwaysStat?: boolean | undefined;
+	// 处理「原子写入」的文件事件
 	atomic?: boolean | number | undefined;
+	// 等待文件「写入完成」后再触发事件
 	awaitWriteFinish?:
 		| {
-				pollInterval?: number | undefined;
-				stabilityThreshold?: number | undefined;
+				pollInterval?: number | undefined; // 检查文件大小的间隔（ms），默认 100
+				stabilityThreshold?: number | undefined; // 文件大小稳定的时间（ms），默认 2000
 		  }
 		| boolean
 		| undefined;
+	// 监听二进制文件的轮询间隔（ms）
 	binaryInterval?: number | undefined;
+	// 监听的工作目录（相对路径的基准）
 	cwd?: string | undefined;
+	// 监听目录的深度（递归层级）
 	depth?: number | undefined;
+	// 是否禁用 glob 路径解析
 	disableGlobbing?: boolean | undefined;
+	// 是否跟随符号链接
 	followSymlinks?: boolean | undefined;
+	// 是否忽略初始扫描
 	ignoreInitial?: boolean | undefined;
+	// 是否忽略文件权限错误
 	ignorePermissionErrors?: boolean | undefined;
+	// 忽略不需要监听的文件 / 目录
 	ignored?: any | undefined;
+	// 轮询间隔（ms），仅 usePolling: true 时生效
 	interval?: number | undefined;
+	// 监听进程是否持续运行（不退出）
 	persistent?: boolean | undefined;
+	// 是否使用 macOS 原生的 fsevents 模块
 	useFsEvents?: boolean | undefined;
+	// 是否使用轮询模式（解决 Docker / 网络文件系统监听失效，默认 false）
 	usePolling?: boolean | undefined;
 }
 
 export type RollupWatchHooks = 'onError' | 'onStart' | 'onBundleStart' | 'onBundleEnd' | 'onEnd';
 
 export interface WatcherOptions {
+	// 允许「输入文件（源码）」放在「输出目录（dist）」中
 	allowInputInsideOutputPath?: boolean | undefined;
+	// 文件变更后，延迟 N 毫秒再触发重新打包
 	buildDelay?: number | undefined;
+	// 传递给底层监听库 chokidar 的配置
 	chokidar?: ChokidarOptions | undefined;
+	// 重新打包时是否清空终端屏幕
 	clearScreen?: boolean | undefined;
+	// 排除不需要监听的文件 / 目录
 	exclude?: string | RegExp | (string | RegExp)[] | undefined;
+	// 指定需要监听的文件 / 目录
 	include?: string | RegExp | (string | RegExp)[] | undefined;
+	// 重新打包时是否跳过「写入文件到磁盘」
 	skipWrite?: boolean | undefined;
+	// 文件失效（变更 / 删除）时的回调函数
 	onInvalidate?: ((id: string) => void) | undefined;
 }
 

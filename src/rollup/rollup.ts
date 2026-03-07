@@ -49,25 +49,34 @@ export async function rollupInternal(
 	rawInputOptions: RollupOptions,
 	watcher: RollupWatcher | null
 ): Promise<RollupBuild> {
-	const { options: inputOptions, unsetOptions: unsetInputOptions } = await getInputOptions(
-		rawInputOptions,
-		watcher !== null
-	);
+	// 1、配置处理与初始化
+  // 标准化输入配置：处理默认值、校验、拆分已设置/未设置的配置
+	const { 
+		options: inputOptions, 
+		unsetOptions: unsetInputOptions 
+	} = await getInputOptions(rawInputOptions, watcher !== null);
+
+	// 初始化性能计时器
 	initialiseTimers(inputOptions);
 
-	await initWasm();
+	await initWasm(); // 初始化 WASM 模块
 
+	// 创建构建图（Graph）：Rollup 的核心数据结构，管理所有模块依赖、插件、构建状态
 	const graph = new Graph(inputOptions, watcher);
 
 	// remove the cache object from the memory after graph creation (cache is not used anymore)
+	// 2、缓存清理（避免内存泄漏）
+  // 判断是否启用缓存（用户未显式设置 cache: false 则启用）
 	const useCache = rawInputOptions.cache !== false;
 	if (rawInputOptions.cache) {
 		inputOptions.cache = undefined;
 		rawInputOptions.cache = undefined;
 	}
 
-	timeStart('BUILD', 1);
+	// 3、核心构建流程（带计时 + 异常处理）
+	timeStart('BUILD', 1); // 启动 BUILD 阶段计时（层级 1，用于 perf 输出）
 
+	// 确保插件的异步钩子都能完成
 	await catchUnfinishedHookActions(graph.pluginDriver, async () => {
 		try {
 			timeStart('initialize', 2);
@@ -101,48 +110,53 @@ export async function rollupInternal(
 		}
 	});
 
-	timeEnd('BUILD', 1);
+	timeEnd('BUILD', 1); // 结束 BUILD 阶段计时
 
 	const result: RollupBuild = {
 		get cache() {
 			return useCache ? graph.getCache() : undefined;
 		},
+		// 关闭构建：标记已关闭，执行 closeBundle 钩子（资源清理）
 		async close() {
 			if (result.closed) return;
-
 			result.closed = true;
-
 			await graph.pluginDriver.hookParallel('closeBundle', []);
 		},
 		closed: false,
+		 // ES 规范的异步销毁方法（配合 using 语法）
 		async [Symbol.asyncDispose]() {
 			await this.close();
 		},
+		 // 生成产物（仅在内存中，不写入文件）
 		async generate(rawOutputOptions: OutputOptions) {
 			if (result.closed) return error(logAlreadyClosed());
-
 			return handleGenerateWrite(false, inputOptions, unsetInputOptions, rawOutputOptions, graph);
 		},
+		// 只读属性：获取当前构建监听的文件列表
 		get watchFiles() {
 			return Object.keys(graph.watchFiles);
 		},
+		// 生成并写入产物到文件
 		async write(rawOutputOptions: OutputOptions) {
 			if (result.closed) return error(logAlreadyClosed());
 
 			return handleGenerateWrite(true, inputOptions, unsetInputOptions, rawOutputOptions, graph);
 		}
 	};
+	 // 如果启用了 perf 配置，添加 getTimings 方法（获取所有计时数据）
 	if (inputOptions.perf) result.getTimings = getTimings;
 	return result;
 }
 
 async function getInputOptions(
-	initialInputOptions: InputOptions,
-	watchMode: boolean
+	initialInputOptions: InputOptions, // 原始输入配置（用户提供）
+	watchMode: boolean // 是否启用监听模式（用于热更新）
 ): Promise<{ options: NormalizedInputOptions; unsetOptions: Set<string> }> {
+	// 校验输入配置是否存在
 	if (!initialInputOptions) {
 		throw new Error('You must supply an options object to rollup');
 	}
+	// 
 	const processedInputOptions = await getProcessedInputOptions(initialInputOptions, watchMode);
 	const { options, unsetOptions } = await normalizeInputOptions(processedInputOptions, watchMode);
 	normalizePlugins(options.plugins, ANONYMOUS_PLUGIN_PREFIX);
@@ -150,9 +164,10 @@ async function getInputOptions(
 }
 
 async function getProcessedInputOptions(
-	inputOptions: InputOptions,
-	watchMode: boolean
+	inputOptions: InputOptions, // 原始输入配置（用户提供）
+	watchMode: boolean // 是否启用监听模式（用于热更新）
 ): Promise<InputOptions> {
+	// 检查 plugins 是否存在 options 钩子
 	const plugins = getSortedValidatedPlugins(
 		'options',
 		await normalizePluginOption(inputOptions.plugins)
