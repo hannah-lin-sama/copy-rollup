@@ -156,13 +156,19 @@ async function getInputOptions(
 	if (!initialInputOptions) {
 		throw new Error('You must supply an options object to rollup');
 	}
-	// 
+	// 处理插件选项（动态处理配置）
 	const processedInputOptions = await getProcessedInputOptions(initialInputOptions, watchMode);
 	const { options, unsetOptions } = await normalizeInputOptions(processedInputOptions, watchMode);
 	normalizePlugins(options.plugins, ANONYMOUS_PLUGIN_PREFIX);
 	return { options, unsetOptions };
 }
 
+/**
+ * 通过插件的 options 钩子对用户传入的初始配置（inputOptions）进行动态处理，最终返回经过插件加工后的配置
+ * @param inputOptions  // 原始输入配置（用户提供）
+ * @param watchMode // 是否启用监听模式（用于热更新）
+ * @returns 
+ */
 async function getProcessedInputOptions(
 	inputOptions: InputOptions, // 原始输入配置（用户提供）
 	watchMode: boolean // 是否启用监听模式（用于热更新）
@@ -172,11 +178,14 @@ async function getProcessedInputOptions(
 		'options',
 		await normalizePluginOption(inputOptions.plugins)
 	);
+	// 2. 初始化日志系统（根据 logLevel 配置）
 	const logLevel = inputOptions.logLevel || LOGLEVEL_INFO;
 	const logger = getLogger(plugins, getOnLog(inputOptions, logLevel), watchMode, logLevel);
 
+	// 3. 执行插件的 options 钩子（动态处理配置）
 	for (const plugin of plugins) {
 		const { name, options } = plugin;
+		
 		const handler = 'handler' in options! ? options.handler : options!;
 		const processedOptions = await handler.call(
 			{
@@ -189,6 +198,7 @@ async function getProcessedInputOptions(
 			},
 			inputOptions
 		);
+		// 4. 更新 inputOptions 为插件处理后的结果（如果有）
 		if (processedOptions) {
 			inputOptions = processedOptions;
 		}

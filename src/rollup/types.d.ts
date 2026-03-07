@@ -164,34 +164,37 @@ export interface MinimalPluginContext {
 	warn: LoggingFunction;
 }
 
+// 可注入的资源文件（非模块）
 export interface EmittedAsset {
-	fileName?: string | undefined;
-	name?: string | undefined;
-	needsCodeReference?: boolean | undefined;
-	originalFileName?: string | null | undefined;
-	source?: string | Uint8Array | undefined;
+	fileName?: string | undefined; // 资源文件的输出路径（相对于输出目录）
+	name?: string | undefined; // 资源文件的名称（可选，用于生成代码引用）
+	needsCodeReference?: boolean | undefined; // 是否需要在代码中引用该资源（如 <script src="...">）	
+	originalFileName?: string | null | undefined; // 资源文件的原始路径（绝对路径）
+	source?: string | Uint8Array | undefined; // 资源文件的原始内容（字符串或二进制）
 	type: 'asset';
 }
 
+// 可注入的代码块（模块）
 export interface EmittedChunk {
-	fileName?: string | undefined;
-	id: string;
-	implicitlyLoadedAfterOneOf?: string[] | undefined;
-	importer?: string | undefined;
-	name?: string | undefined;
-	preserveSignature?: PreserveEntrySignaturesOption | undefined;
+	fileName?: string | undefined; // 代码块的输出路径（相对于输出目录）
+	id: string; // 代码块的唯一ID（绝对路径）
+	implicitlyLoadedAfterOneOf?: string[] | undefined; // 隐式加载依赖（高级）
+	importer?: string | undefined; // 引用当前模块的模块ID（反向依赖）
+	name?: string | undefined; // 代码块的名称（可选，用于生成代码引用）
+	preserveSignature?: PreserveEntrySignaturesOption | undefined; // 保留函数签名（Tree Shaking 核心）
 	type: 'chunk';
 }
-
+// 可注入的预构建代码块（模块）
 export interface EmittedPrebuiltChunk {
-	code: string;
-	exports?: string[] | undefined;
-	fileName: string;
-	map?: SourceMap | undefined;
-	sourcemapFileName?: string | undefined;
+	code: string; // 预构建代码块的原始代码（字符串）
+	exports?: string[] | undefined; // 预构建代码块导出的名称（可选，用于 Tree Shaking）
+	fileName: string; // 预构建代码块的输出路径（相对于输出目录）
+	map?: SourceMap | undefined; // 预构建代码块的源映射（可选，用于调试）
+	sourcemapFileName?: string | undefined; // 预构建代码块源映射的输出路径（相对于输出目录）
 	type: 'prebuilt-chunk';
 }
 
+// EmittedFile = 「可注入的资源文件」 + 「可注入的代码块」 + 「可注入的预构建代码块」
 export type EmittedFile = EmittedAsset | EmittedChunk | EmittedPrebuiltChunk;
 
 export type EmitFile = (emittedFile: EmittedFile) => string;
@@ -245,34 +248,51 @@ export type ParseAstAsync = (
 	options?: { allowReturnOutsideFunction?: boolean; jsx?: boolean; signal?: AbortSignal }
 ) => Promise<ProgramNode>;
 
+// 全量辅助方法
 export interface PluginContext extends MinimalPluginContext {
+	// 添加监听文件，触发 Watch 模式下的重新构建
 	addWatchFile: (id: string) => void;
+	// 插件缓存，用于存储模块信息、依赖关系等
 	cache: PluginCache;
+	// 打印调试信息
 	debug: LoggingFunction;
+	// 生成文件到输出目录
 	emitFile: EmitFile;
+	// 打印错误信息并终止构建
 	error: (error: RollupError | string) => never;
+	// 文件系统操作模块，用于读取/写入文件
 	fs: RollupFsModule;
+	// 获取模块对应的文件名
 	getFileName: (fileReferenceId: string) => string;
+	// 获取所有已加载模块的ID
 	getModuleIds: () => IterableIterator<string>;
+	// 获取模块信息
 	getModuleInfo: GetModuleInfo;
+	// 获取当前监听的文件列表
 	getWatchFiles: () => string[];
+	// 打印一般信息
 	info: LoggingFunction;
+	// 自定义模块内容加载
 	load: (
 		options: { id: string; resolveDependencies?: boolean } & Partial<PartialNull<ModuleOptions>>
 	) => Promise<ModuleInfo>;
+	// 解析模块代码为 AST
 	parse: ParseAst;
+	// 解析模块路径，返回解析后的模块ID或null
 	resolve: (
-		source: string,
-		importer?: string,
+		source: string, // 模块路径
+		importer?: string, // 导入当前模块的模块ID（可选）
 		options?: {
-			importerAttributes?: Record<string, string>;
-			attributes?: Record<string, string>;
-			custom?: CustomPluginOptions;
-			isEntry?: boolean;
-			skipSelf?: boolean;
+			importerAttributes?: Record<string, string>; // 导入当前模块的属性（如type="module"）
+			attributes?: Record<string, string>; // 模块的属性（如type="module"）
+			custom?: CustomPluginOptions; // 自定义插件选项（插件间通信）
+			isEntry?: boolean; // 是否是入口模块
+			skipSelf?: boolean; // 是否跳过当前模块自身的解析（递归调用时）
 		}
 	) => Promise<ResolvedId | null>;
+	// 设置资产（非模块）的原始内容
 	setAssetSource: (assetReferenceId: string, source: string | Uint8Array) => void;
+	// 打印警告信息
 	warn: LoggingFunction;
 }
 
@@ -792,24 +812,26 @@ export interface InputOptionsWithPlugins extends InputOptions {
 export interface NormalizedInputOptions {
 	cache: false | undefined | RollupCache;
 	context: string;
-	experimentalCacheExpiry: number;
-	experimentalLogSideEffects: boolean;
-	external: IsExternal;
-	fs: RollupFsModule;
-	input: string[] | Record<string, string>;
-	jsx: false | NormalizedJsxOptions;
+	experimentalCacheExpiry: number; // 实验性缓存过期时间（秒）
+	experimentalLogSideEffects: boolean; // 是否实验性记录模块副作用（警告）
+	external: IsExternal; // 外部模块判断函数（是否外部依赖）
+	fs: RollupFsModule; // 文件系统模块（处理文件读取/写入）
+	input: string[] | Record<string, string>; // 
+	jsx: false | NormalizedJsxOptions; // JSX 选项（false 禁用，否则为配置对象）
 	logLevel: LogLevelOption;
+	// 是否将绝对路径的外部模块转换为相对路径（ifRelativeSource 仅对相对路径生效）
 	makeAbsoluteExternalsRelative: boolean | 'ifRelativeSource';
-	maxParallelFileOps: number;
-	moduleContext: (id: string) => string;
+	maxParallelFileOps: number; // 最大并行文件操作数（限制文件读写并发）
+	moduleContext: (id: string) => string; // 模块上下文函数（自定义模块 ID 映射）
 	onLog: LogHandler;
 	perf: boolean;
 	plugins: Plugin[];
+	// 入口点签名保留选项（控制模块导出行为）
 	preserveEntrySignatures: PreserveEntrySignaturesOption;
-	preserveSymlinks: boolean;
-	shimMissingExports: boolean;
-	strictDeprecations: boolean;
-	treeshake: false | NormalizedTreeshakingOptions;
+	preserveSymlinks: boolean; // 是否保留符号链接（符号链接指向的文件）
+	shimMissingExports: boolean; // 是否为缺失导出添加占位符（防止运行时错误）
+	strictDeprecations: boolean; // 是否严格弃用模式（警告而不报错）
+	treeshake: false | NormalizedTreeshakingOptions; // 摇树优化选项（false 禁用，否则为配置对象）
 }
 
 // 内部模块格式（Rollup 核心支持）

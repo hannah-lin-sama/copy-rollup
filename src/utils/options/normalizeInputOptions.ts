@@ -29,23 +29,36 @@ export interface CommandConfigObject {
 	globals: Record<string, string> | undefined;
 }
 
+/**
+ * 异步的输入配置标准化函数
+ * @param config 
+ * @param watchMode 
+ * @returns 标准化后的输入配置对象
+ */
 export async function normalizeInputOptions(
-	config: InputOptions,
-	watchMode: boolean
+	config: InputOptions, // 原始输入配置（用户提供）
+	watchMode: boolean // 是否为监听模式（影响日志级别）
 ): Promise<{
 	options: NormalizedInputOptions;
 	unsetOptions: Set<string>;
 }> {
 	// These are options that may trigger special warnings or behaviour later
 	// if the user did not select an explicit value
+	// 1. 初始化未设置选项集合
 	const unsetOptions = new Set<string>();
 
+	// 2. 基础配置项处理（填充默认值 + 类型转换
+  // 模块上下文：用户未设置则默认 'undefined'（模块内 this 指向 undefined）
 	const context = config.context ?? 'undefined';
+	// 插件标准化：将用户传入的插件（可能是单个插件/数组/异步插件）转为标准插件数组
 	const plugins = await normalizePluginOption(config.plugins);
 	const logLevel = config.logLevel || LOGLEVEL_INFO;
 	const onLog = getLogger(plugins, getOnLog(config, logLevel), watchMode, logLevel);
+	// 严格弃用模式：用户未设置则默认 false（弃用 API 仅警告，不报错）
 	const strictDeprecations = config.strictDeprecations || false;
+	// 最大并行文件操作数：处理用户配置的 maxParallelFileOps，返回合法数值（比如限制最小值）
 	const maxParallelFileOps = getMaxParallelFileOps(config);
+	// 3. 构建标准化配置对象
 	const options: NormalizedInputOptions & InputOptions = {
 		cache: getCache(config),
 		context,
@@ -201,11 +214,13 @@ const getModuleContext = (
 	return () => context;
 };
 
+// 获取摇树优化选项（false 禁用，否则为配置对象）
 const getTreeshake = (config: InputOptions): NormalizedInputOptions['treeshake'] => {
 	const configTreeshake = config.treeshake;
 	if (configTreeshake === false) {
 		return false;
 	}
+	
 	const configWithPreset = getOptionWithPreset(
 		config.treeshake,
 		treeshakePresets,
@@ -214,18 +229,25 @@ const getTreeshake = (config: InputOptions): NormalizedInputOptions['treeshake']
 		'false, true, '
 	);
 	return {
+		// 是否保留注释（摇树优化时可能需要）
 		annotations: configWithPreset.annotations !== false,
+		// 是否在声明前修正变量值（防止变量值被错误地优化）
 		correctVarValueBeforeDeclaration: configWithPreset.correctVarValueBeforeDeclaration === true,
+		// 手动标记的纯函数列表（摇树优化时考虑）
 		manualPureFunctions:
 			(configWithPreset.manualPureFunctions as readonly string[] | undefined) ?? EMPTY_ARRAY,
+		// 控制模块级别的副作用判断
 		moduleSideEffects: getHasModuleSideEffects(
 			configWithPreset.moduleSideEffects as ModuleSideEffectsOption | undefined
 		),
+		// 属性读取是否有副作用
 		propertyReadSideEffects:
 			configWithPreset.propertyReadSideEffects === 'always'
 				? 'always'
 				: configWithPreset.propertyReadSideEffects !== false,
+		// 是否尝试捕获异常（摇树优化时可能需要）
 		tryCatchDeoptimization: configWithPreset.tryCatchDeoptimization !== false,
+		// 未知全局变量是否有副作用
 		unknownGlobalSideEffects: configWithPreset.unknownGlobalSideEffects !== false
 	};
 };
